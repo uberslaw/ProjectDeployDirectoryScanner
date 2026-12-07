@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Deploy review</title>
+<style>
+:root {
+  --ink: #1c1915;
+  --muted: #5e584f;
+  --paper: #f4f0e7;
+  --card: #fffdf8;
+  --line: #e3dacb;
+  --teal: #123c3a;
+  --teal-2: #1f6a62;
+  --enabled: #1d6b45;
+  --partial: #8a5a10;
+  --off: #8d3b32;
+  --unread: #5c4d7a;
+  --other: #3d4a57;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); background: var(--paper); }
+header { background: var(--teal); color: #f7f4ee; padding: 16px 20px 14px; }
+header h1 { margin: 0; font-size: 22px; font-weight: 650; }
+.folder { margin-top: 4px; font-family: Consolas, "Courier New", monospace; font-size: 12px; opacity: 0.85; word-break: break-all; }
+.totals { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.totals button, .filters button, .series button, .project button { font: inherit; cursor: pointer; }
+.totals button { background: #f7f4ee; color: var(--ink); border: 0; border-radius: 999px; padding: 6px 12px; }
+.totals button strong { font-size: 16px; margin-right: 6px; }
+.totals button.active { outline: 2px solid #f2c14e; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px; background: #ebe4d6; border-bottom: 1px solid var(--line); }
+.toolbar input, .toolbar select { font: inherit; padding: 8px 10px; border: 1px solid #cbbfaa; border-radius: 8px; background: white; }
+.toolbar input { flex: 1; min-width: 220px; }
+.layout { display: grid; grid-template-columns: 250px 320px minmax(0, 1fr); min-height: calc(100vh - 168px); }
+.col { border-right: 1px solid var(--line); min-height: 240px; overflow: auto; max-height: calc(100vh - 168px); }
+.col h2 { margin: 0; padding: 12px 14px 8px; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.series button, .project button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 10px 14px; color: inherit; }
+.series button.active, .project button.active { background: #e7f3f1; }
+.series .name { font-weight: 650; }
+.series .meta, .project .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.pill { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; color: white; }
+.pill.enabled { background: var(--enabled); }
+.pill.partial { background: var(--partial); }
+.pill.not_enabled { background: var(--off); }
+.pill.unreadable { background: var(--unread); }
+.pill.not_a_project { background: var(--other); }
+.decision { padding: 16px 18px 40px; background: var(--card); }
+.decision h2 { margin: 0 0 6px; font-size: 20px; text-transform: none; letter-spacing: 0; color: var(--ink); padding: 0; }
+.path { font-family: Consolas, "Courier New", monospace; font-size: 12px; word-break: break-all; color: var(--muted); }
+.reason { font-size: 16px; margin: 10px 0; }
+.note { background: #f8efe0; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.toggles { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; font-size: 14px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; color: var(--muted); }
+tr.fail td:first-child { box-shadow: inset 3px 0 0 var(--off); }
+tr.pass td:first-child { box-shadow: inset 3px 0 0 var(--enabled); }
+.badge { font-size: 11px; border-radius: 999px; padding: 1px 6px; background: #efe7d8; }
+.child { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: #fff; }
+.child h3 { margin: 0 0 6px; font-size: 15px; }
+.group { font-family: Consolas, "Courier New", monospace; font-size: 12px; margin: 2px 0; }
+.empty { color: var(--muted); padding: 16px; }
+.more { margin: 10px 14px; }
+button.more { border: 1px solid #cbbfaa; background: white; border-radius: 8px; padding: 8px 10px; }
+@media (max-width: 980px) {
+  .layout { grid-template-columns: 1fr; }
+  .col { max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Project Deploy review</h1>
+  <div class="folder" id="outputDir">Loading scan...</div>
+  <div class="totals" id="totals"></div>
+</header>
+<div class="toolbar">
+  <input id="search" type="search" placeholder="Search series, project id, folder name, or path" autocomplete="off">
+  <select id="verdict">
+    <option value="">Any result</option>
+    <option value="enabled">Enabled</option>
+    <option value="partial">Partial</option>
+    <option value="not_enabled">Not enabled</option>
+    <option value="unreadable">Unreadable</option>
+    <option value="not_a_project">Not a project folder</option>
+  </select>
+  <select id="structure">
+    <option value="">Any folder shape</option>
+    <option value="numbered">Numbered</option>
+    <option value="legacy">Legacy</option>
+    <option value="mixed">Mixed</option>
+    <option value="other">Other</option>
+    <option value="empty">Empty</option>
+    <option value="unknown">Unknown</option>
+  </select>
+  <button type="button" id="reload">Reload</button>
+</div>
+<div class="layout">
+  <section class="col series">
+    <h2>Series</h2>
+    <div id="series"></div>
+  </section>
+  <section class="col project">
+    <h2>Folders</h2>
+    <div id="projects"></div>
+  </section>
+  <section class="decision" id="decision">
+    <p class="empty">Select a folder to see the result and every check that matched or did not match.</p>
+  </section>
+</div>
+<script>
+const state = { seriesName: "", root: "", offset: 0, projects: [], total: 0, selected: "" };
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function verdictLabel(value) {
+  if (value === "enabled") return "Enabled";
+  if (value === "partial") return "Partial";
+  if (value === "not_enabled") return "Not enabled";
+  if (value === "unreadable") return "Unreadable";
+  if (value === "not_a_project") return "Not a project";
+  return value || "Unknown";
+}
+
+async function getJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Request failed: " + response.status);
+  return response.json();
+}
+
+function currentQuery(offset) {
+  const params = new URLSearchParams();
+  const q = document.getElementById("search").value.trim();
+  const verdict = document.getElementById("verdict").value;
+  const structure = document.getElementById("structure").value;
+  if (q) params.set("q", q);
+  if (verdict) params.set("verdict", verdict);
+  if (structure) params.set("structure", structure);
+  if (state.seriesName) params.set("series", state.seriesName);
+  if (state.root) params.set("root", state.root);
+  params.set("offset", String(offset || 0));
+  params.set("limit", "80");
+  return params.toString();
+}
+
+async function loadSeries() {
+  const data = await getJson("/api/series");
+  document.getElementById("outputDir").textContent = data.outputDir || "";
+  const totals = document.getElementById("totals");
+  totals.textContent = "";
+  const chips = [
+    ["", "Folders", (data.totals.projects || 0) + (data.totals.notProject || 0)],
+    ["enabled", "Enabled", data.totals.enabled || 0],
+    ["partial", "Partial", data.totals.partial || 0],
+    ["not_enabled", "Not enabled", data.totals.notEnabled || 0],
+    ["unreadable", "Unreadable", data.totals.unreadable || 0]
+  ];
+  chips.forEach(function (chip) {
+    const button = el("button");
+    if (document.getElementById("verdict").value === chip[0] && chip[0] !== "") button.className = "active";
+    button.appendChild(el("strong", "", String(chip[2])));
+    button.appendChild(document.createTextNode(chip[1]));
+    button.addEventListener("click", function () {
+      document.getElementById("verdict").value = chip[0];
+      state.offset = 0;
+      loadProjects(false);
+      loadSeries();
+    });
+    totals.appendChild(button);
+  });
+  const host = document.getElementById("series");
+  host.textContent = "";
+  const all = el("button");
+  if (!state.seriesName) all.className = "active";
+  all.appendChild(el("div", "name", "All series"));
+  all.addEventListener("click", function () {
+    state.seriesName = "";
+    state.root = "";
+    state.offset = 0;
+    loadSeries();
+    loadProjects(false);
+  });
+  host.appendChild(all);
+  (data.series || []).forEach(function (row) {
+    const button = el("button");
+    if (row.series === state.seriesName && row.root === state.root) button.className = "active";
+    button.appendChild(el("div", "name", row.series || "(unnamed)"));
+    const meta = (row.enabled || 0) + " enabled / " + (row.projectCount || 0) + " projects";
+    const status = row.status ? " · " + String(row.status).split("_").join(" ") : "";
+    button.appendChild(el("div", "meta", meta + status));
+    button.addEventListener("click", function () {
+      state.seriesName = row.series;
+      state.root = row.root;
+      state.offset = 0;
+      loadSeries();
+      loadProjects(false);
+    });
+    host.appendChild(button);
+  });
+}
+
+async function loadProjects(append) {
+  const data = await getJson("/api/projects?" + currentQuery(state.offset));
+  state.total = data.total || 0;
+  if (!append) state.projects = [];
+  state.projects = state.projects.concat(data.projects || []);
+  const host = document.getElementById("projects");
+  host.textContent = "";
+  if (state.projects.length === 0) {
+    host.appendChild(el("p", "empty", "No folders match."));
+    return;
+  }
+  state.projects.forEach(function (project) {
+    const button = el("button");
+    if (project.path === state.selected) button.className = "active";
+    const title = el("div", "name");
+    title.appendChild(el("span", "pill " + (project.verdict || ""), verdictLabel(project.verdict)));
+    title.appendChild(document.createTextNode(" " + (project.projectId || project.name || "folder")));
+    button.appendChild(title);
+    const bits = [project.series || "", project.structureClass || ""].filter(Boolean).join(" · ");
+    button.appendChild(el("div", "meta", bits));
+    button.addEventListener("click", function () { openProject(project.path); });
+    host.appendChild(button);
+  });
+  if (state.projects.length < state.total) {
+    const more = el("button", "more", "Show more (" + state.projects.length + " of " + state.total + ")");
+    more.addEventListener("click", function () {
+      state.offset = state.projects.length;
+      loadProjects(true);
+    });
+    host.appendChild(more);
+  }
+}
+
+function actualText(values) {
+  if (!values || values.length === 0) return "none";
+  return values.join("; ");
+}
+
+function renderDecision(project) {
+  const host = document.getElementById("decision");
+  host.textContent = "";
+  const title = el("h2", "", project.name || project.path || "Folder");
+  host.appendChild(title);
+  const row = el("div");
+  row.appendChild(el("span", "pill " + (project.verdict || ""), verdictLabel(project.verdict)));
+  if (project.structureClass) row.appendChild(document.createTextNode("  " + project.structureClass));
+  host.appendChild(row);
+  host.appendChild(el("div", "path", project.path || ""));
+  host.appendChild(el("p", "reason", project.reason || ""));
+  const inconsistencies = project.inconsistencies || [];
+  inconsistencies.forEach(function (item) {
+    host.appendChild(el("div", "note", item));
+  });
+  host.appendChild(el("p", "meta", "Matched means the check's condition was true. A matched legacy-group check means an old-style group was found. Checks marked Recorded only do not change the result."));
+
+  const toggles = el("div", "toggles");
+  const failedOnly = el("label");
+  const failedBox = document.createElement("input");
+  failedBox.type = "checkbox";
+  failedBox.id = "failedOnly";
+  failedOnly.appendChild(failedBox);
+  failedOnly.appendChild(document.createTextNode(" Only checks that did not match"));
+  const decideOnly = el("label");
+  const decideBox = document.createElement("input");
+  decideBox.type = "checkbox";
+  decideBox.id = "decideOnly";
+  decideOnly.appendChild(decideBox);
+  decideOnly.appendChild(document.createTextNode(" Only checks that decide the result"));
+  toggles.appendChild(failedOnly);
+  toggles.appendChild(decideOnly);
+  host.appendChild(toggles);
+
+  const table = document.createElement("table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  ["Check", "Expected", "Found", "Result", "Role"].forEach(function (label) {
+    headRow.appendChild(el("th", "", label));
+  });
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  table.appendChild(tbody);
+  host.appendChild(table);
+
+  function drawChecks() {
+    tbody.textContent = "";
+    (project.checks || []).forEach(function (check) {
+      if (failedBox.checked && check.matched) return;
+      if (decideBox.checked && !check.affectsVerdict) return;
+      const tr = document.createElement("tr");
+      tr.className = check.matched ? "pass" : "fail";
+      const name = el("td");
+      name.appendChild(el("div", "", check.label || check.id || ""));
+      name.appendChild(el("div", "meta", check.detail || ""));
+      tr.appendChild(name);
+      tr.appendChild(el("td", "", check.expected || ""));
+      tr.appendChild(el("td", "", actualText(check.actual)));
+      tr.appendChild(el("td", "", check.matched ? "Matched" : "Not matched"));
+      tr.appendChild(el("td", "", check.affectsVerdict ? "Decides the result" : "Recorded only"));
+      tbody.appendChild(tr);
+    });
+  }
+  failedBox.addEventListener("change", drawChecks);
+  decideBox.addEventListener("change", drawChecks);
+  drawChecks();
+
+  host.appendChild(el("h2", "", "Permission-level folders"));
+  const children = project.children || [];
+  if (children.length === 0) {
+    host.appendChild(el("p", "empty", "No permission-level folders were recorded."));
+  }
+  children.forEach(function (child) {
+    const card = el("div", "child");
+    card.appendChild(el("h3", "", child.name || "(folder)"));
+    card.appendChild(el("div", "path", child.path || ""));
+    if (!child.aclRead) card.appendChild(el("div", "note", child.aclError || "The access control list could not be read."));
+    const groups = child.groups || [];
+    if (groups.length === 0 && child.aclRead) card.appendChild(el("div", "meta", "No identities on this access control list."));
+    groups.forEach(function (group) {
+      const inherited = group.inherited ? "inherited" : "explicit";
+      const rights = group.rights ? ", " + group.rights : "";
+      card.appendChild(el("div", "group", (group.identity || group.name || "") + " (" + inherited + rights + ")"));
+    });
+    host.appendChild(card);
+  });
+}
+
+async function openProject(path) {
+  state.selected = path;
+  const data = await getJson("/api/project?path=" + encodeURIComponent(path));
+  renderDecision(data);
+  loadProjects(false);
+}
+
+let timer = 0;
+document.getElementById("search").addEventListener("input", function () {
+  window.clearTimeout(timer);
+  timer = window.setTimeout(function () {
+    state.offset = 0;
+    loadProjects(false);
+  }, 200);
+});
+document.getElementById("verdict").addEventListener("change", function () {
+  state.offset = 0;
+  loadProjects(false);
+  loadSeries();
+});
+document.getElementById("structure").addEventListener("change", function () {
+  state.offset = 0;
+  loadProjects(false);
+});
+document.getElementById("reload").addEventListener("click", async function () {
+  await getJson("/api/reload");
+  state.offset = 0;
+  await loadSeries();
+  await loadProjects(false);
+  if (state.selected) await openProject(state.selected);
+});
+
+loadSeries().then(function () { return loadProjects(false); }).catch(function (error) {
+  document.getElementById("decision").textContent = error.message;
+});
+</script>
+</body>
+</html>
